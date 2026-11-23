@@ -52,7 +52,7 @@ cron.schedule("0 10 * * 6", guarded("report", () => runPitchLabReport()), TZ);
 // website's "next review" date uses). The cron fires every weekday; the rule picks the day,
 // so a Friday market holiday moves the review to Thursday instead of skipping the week.
 cron.schedule(`${MANDATE_REVIEW_ET.minute} ${MANDATE_REVIEW_ET.hour} * * 1-5`, guarded("mandate-review", () => {
-  if (!isMandateReviewDay(new Date())) { console.log("[PitchLabScheduler] mandate-review: not the week's last trading day in New York, skipping."); return Promise.resolve({ status: "skipped" }); }
+  if (!isMandateReviewDay(new Date())) { console.log("[PitchLabScheduler] mandate-review: not a review day in New York, skipping."); return Promise.resolve({ status: "skipped" }); }
   return runPitchLabMandateReview();
 }), TZ);
 

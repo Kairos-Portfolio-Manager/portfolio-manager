@@ -331,6 +331,14 @@ weeklyMatrix: { version, options,
 
 ## Mandate Review adjustments
 
+**Since 2026-11-23:** the review is never gated. Below 30 graded pitches / 8 weeks it is labelled
+early evidence (`sample.stage`), and a **weekly tilt** moves 0.5 pts inside each category without a
+significant finding, from the worse- to the better-correlated metric (`forcedTilt` in
+`mandate-adjustments.js`). Each review carries `summary` (plain-words top line, `review-summary.js`)
+and `conclusion` (paste-ready text). The job sends the message, a weight chart PNG
+(`weight-chart.js`), the `.xlsx` and the conclusion, each once. One-off extra review dates:
+`EXTRA_MANDATE_REVIEW_DATES` in `schedule.js`. The rules below describe significant moves.
+
 The weekly review (`pitch-lab.mandate-review.v1`, additive fields) now carries:
 
 - `adjustments` — `mandate-adjustments.js` output, or `null` (insufficient data, or a report with no

@@ -97,7 +97,7 @@ test("the export has a tab for the summary, the adjustments, each holding period
   const summary = sheetOf(sheets, "Summary").rows;
   assert.deepEqual(summary.find((row) => row[0] === "Review period"), ["Review period", "2026-03-13"]);
   assert.ok(summary.some((row) => row[0] === "Mandate weights used" && /A\.revBeat=10/.test(row[1])));
-  assert.match(sheetOf(sheets, "Change request").rows[0][0], /^Mandate weight change request — from the Pitch Lab Mandate Review of 2026-03-13/);
+  assert.match(sheetOf(sheets, "Change request").rows[0][0], /^Mandate Review 2026-03-13 — conclusion \(suggestions only; nothing has been changed\)/);
   assert.match(sheetOf(sheets, "Metric ideas").rows[0][0], /soft suggestions/);
   assert.ok(summary.some((row) => /no mandate change has been made/.test(row[0] ?? "")));
   assert.ok(summary.some((row) => row[0] === "Caveats"));
@@ -145,14 +145,16 @@ test("the pitches tab has one row per pitch with the inputs every other tab was 
   assert.equal(row[header.indexOf("Excess return 10d")], data.outcomes.find((o) => o.pitchId === pitch.id && o.horizonDays === 10).excessReturn);
 });
 
-test("an insufficient-data review still exports, and says there is no table", () => {
+test("an early-evidence review exports its table, the plain-words summary and the conclusion", () => {
   const few = history({ weeks: 2, perWeek: 5 });
   const thinReport = analyzePitchLab({ pitches: few.pitches, outcomes: few.outcomes, now: NOW, options: { bootstrapIterations: 50 } });
   const thinReview = generateMandateReview(thinReport, AGENT_SCORING["agent-1"], { now: NOW });
-  assert.equal(thinReview.status, "insufficient_data");
+  assert.equal(thinReview.sample.stage, "early");
   const sheets = buildReviewExport({ review: thinReview, report: thinReport, ...few });
-  assert.deepEqual(sheetOf(sheets, "Adjustments").rows[0], ["No sized suggestions in this review."]);
-  assert.ok(sheetOf(sheets, "Summary").rows.some((row) => row[0] === "More weeks needed"));
+  assert.equal(sheetOf(sheets, "Adjustments").rows[0][0], "Metric");
+  assert.ok(sheetOf(sheets, "Summary").rows.some((row) => row[0] === "More weeks needed for full confidence"));
+  assert.ok(sheetOf(sheets, "Summary").rows.some((row) => row[0] === "This week in plain words"));
+  assert.match(sheetOf(sheets, "Change request").rows[0][0], /conclusion \(suggestions only/);
   assert.ok(sheetOf(sheets, "Matrix 10d"));
   assert.throws(() => buildReviewExport({}), /review is required/);
 });

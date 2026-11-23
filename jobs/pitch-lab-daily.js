@@ -29,7 +29,10 @@ import { recordAnthropicUsage } from "../lib/anthropic-usage.js";
 import { etDateString, marketHolidayNameET } from "../lib/market-calendar.js";
 import { getRedis, getUniverseCatalog } from "../lib/redis.js";
 import { mandateVersionFor } from "../lib/research-version.js";
-import { sendMessage } from "../lib/telegram.js";
+import { sendDocument, sendMessage, sendPhoto } from "../lib/telegram.js";
+import { renderWeightChartPng } from "../lib/pitch-lab/weight-chart.js";
+import { buildReviewExport } from "../lib/pitch-lab/review-export.js";
+import { buildXlsx } from "../lib/pitch-lab/xlsx-writer.js";
 import { fetchDailyBars } from "../lib/yahoo.js";
 import { consensusForPitch, gatherCandidateData, peersForPitch, publishPitchLabReport, publishMandateReview } from "../lib/pitch-lab-peer-bridge.js";
 import { publishPitchLabSnapshot } from "../lib/pitch-lab-snapshot-publisher.js";
@@ -339,7 +342,7 @@ export async function currentAgentScoring({ agentId = AGENT_ID, loaded = AGENT_S
  * This function never modifies the mandate config, creates a proposal, writes
  * to a ledger, or contacts a broker.
  */
-export async function runPitchLabMandateReview({ env = process.env, now = () => new Date(), store, pool, redis, send, loadScoring = currentAgentScoring } = {}) {
+export async function runPitchLabMandateReview({ env = process.env, now = () => new Date(), store, pool, redis, send, sendFile, sendImage, loadScoring = currentAgentScoring } = {}) {
   if (!pitchLabEnabled(env)) return { status: "disabled" };
   const canonical = store ?? openPostgresPitchStore({ pool });
   const [pitchRows, outcomeRows] = await Promise.all([canonical.listPitches(), canonical.listOutcomes()]);
@@ -390,18 +393,43 @@ export async function runPitchLabMandateReview({ env = process.env, now = () => 
 
   const historyPublished = await refreshReviewHistory({ store: canonical, agentId: review.agentId, redis: cache, now });
 
+  // The review can run long (matrix + table): send it in whole parts.
   await sendTelegramOnce(
     `pitchlab:telegram:mandate-review:${review.id ?? review.period}`,
     formatMandateReviewTelegram(review),
-    { redis: cache, send },
+    { redis: cache, send: async (text) => { for (const part of splitTelegramMessage(text)) await (send ?? sendMessage)(part); } },
   );
+
+  // The chart, the spreadsheet and the paste-ready conclusion ride with the message every week.
+  // Each is sent once (deduplicated) and a failure is loud but does not undo the stored review.
+  const extras = { chart: false, spreadsheet: false, conclusion: false };
+  const attach = async (what, key, build, deliver) => {
+    try {
+      const payload = build();
+      if (payload == null) return;
+      extras[what] = await sendTelegramOnce(`pitchlab:telegram:mandate-review-${key}:${review.id ?? review.period}`, payload, { redis: cache, send: deliver });
+    } catch (error) {
+      console.error(`[PitchLab] Mandate Review ${what} was NOT sent: ${error?.message ?? error}`);
+      try { await (send ?? sendMessage)(`🚨 Pitch Lab Mandate Review ${what} could not be sent: ${String(error?.message ?? error).slice(0, 300)}`); } catch (_) {}
+    }
+  };
+  await attach("chart", "chart", () => renderWeightChartPng(review.adjustments), (data) => (sendImage ?? sendPhoto)({
+    filename: `mandate-weights-${review.period}.png`, data, caption: review.summary?.headline ?? `Mandate weights ${review.period}`,
+  }));
+  await attach("spreadsheet", "xlsx", () => buildXlsx(buildReviewExport({ review, report, pitches: pitchRows, outcomes: outcomeRows })), (data) => (sendFile ?? sendDocument)({
+    filename: `mandate-review-${review.period}.xlsx`, data,
+    caption: `Mandate Review ${review.period}: weekly matrix, suggested changes, change request, every pitch.`,
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  }));
+  await attach("conclusion", "conclusion", () => review.conclusion ?? null, async (text) => { for (const part of splitTelegramMessage(text)) await (send ?? sendMessage)(part); });
+  const spreadsheetSent = extras.spreadsheet;
 
   // Move the website's "next Mandate Review" date on to next week's review now, not at
   // Monday's grading run. Non-fatal, like every snapshot refresh.
   const snapshotPublished = await refreshSnapshotFromStore({ store: canonical, pitches: pitchRows, outcomes: outcomeRows, redis: cache, now });
 
-  console.log(`[PitchLab] Mandate Review complete: status=${review.status} stored=${stored} published=${published} history=${historyPublished} snapshot=${snapshotPublished}`);
-  return { status: review.status, stored, published, historyPublished, snapshotPublished };
+  console.log(`[PitchLab] Mandate Review complete: status=${review.status} stored=${stored} published=${published} history=${historyPublished} snapshot=${snapshotPublished} chart=${extras.chart} spreadsheet=${spreadsheetSent} conclusion=${extras.conclusion}`);
+  return { status: review.status, stored, published, historyPublished, snapshotPublished, spreadsheetSent, chartSent: extras.chart, conclusionSent: extras.conclusion };
 }
 
 /**

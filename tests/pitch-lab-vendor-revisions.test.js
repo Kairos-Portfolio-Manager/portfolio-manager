@@ -86,7 +86,7 @@ test("the shadow rides on the report, the review, the export and both Telegram m
   const report = analyzePitchLab({ pitches: [p], outcomes: [], now: new Date(day(5)) });
   assert.equal(report.vendorRevisionShadow.status, "collecting");
   const review = generateMandateReview(report, AGENT_SCORING["agent-1"], { now: new Date(day(5)) });
-  assert.equal(review.status, "insufficient_data");
+  assert.equal(review.sample.stage, "early");
   assert.equal(review.vendorRevisionShadow.tickersWithVendor, 1);
   assert.match(formatMandateReviewTelegram(review), /Estimate revisions check \(vendor vs our own 30-day change; shadow, not scored\)\nVendor figures on 1 pitched tickers; our own 30-day history is not long enough to compare yet\./);
   const sheet = buildReviewExport({ review, report, pitches: [p], outcomes: [] }).find((s) => s.name === "Revisions check");

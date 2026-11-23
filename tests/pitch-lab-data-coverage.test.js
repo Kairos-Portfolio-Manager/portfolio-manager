@@ -162,9 +162,10 @@ test("a review run on a stale process uses the file's weights, records them, and
   };
   const result = await runPitchLabMandateReview({
     env: { PITCH_LAB_ENABLED: "1" }, now: () => new Date("2026-11-19T00:40:00Z"), store, redis, send: async (text) => { sent.push(text); },
+    sendFile: async () => {}, sendImage: async () => {},
     loadScoring: () => currentAgentScoring({ importFresh: async () => ({ AGENT_SCORING: { "agent-1": edited } }) }),
   });
-  assert.equal(result.status, "insufficient_data");
+  assert.equal(result.status, "no_suggestions", "no pitches: nothing to move, but the review still runs");
   assert.equal(stored[0].mandateWeights.points.revGrowth.points, 16, "the stored review records the weights it was sized against");
   assert.match(stored[0].mandateWeights.fingerprint, /A\.revBeat=9\|A\.revGrowth=16/);
   assert.ok(sent.some((text) => /older mandate weights/.test(text) && /pm2 restart pitch-lab/.test(text)));

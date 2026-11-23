@@ -221,6 +221,11 @@ test("next review dates follow the scheduler's own rule (week's last trading day
   assert.equal(isMandateReviewDay(new Date("2026-11-13T00:40:00Z")), false); // an ordinary Thursday
   assert.equal(isMandateReviewDay(new Date("2026-12-25T00:40:00Z")), true); // Thursday before a Friday holiday
   assert.equal(isMandateReviewDay(new Date("2026-12-26T00:40:00Z")), false); // the holiday Friday itself
+  // The one-off extra review: Tuesday 2026-11-24 19:40 ET, and the weekly Friday still follows.
+  assert.equal(isMandateReviewDay(new Date("2026-11-25T00:40:00Z")), true);
+  assert.equal(isMandateReviewDay(new Date("2026-11-18T00:40:00Z")), false, "an ordinary Tuesday");
+  assert.equal(nextMandateReviewAt(new Date("2026-11-23T15:00:00Z")), "2026-11-25T00:40:00.000Z");
+  assert.equal(nextMandateReviewAt(new Date("2026-11-25T01:00:00Z")), "2026-11-28T00:40:00.000Z"); // Fri Nov 27 (Thanksgiving week: Thu closed, Fri trades)
   const scheduler = readFileSync(new URL("../pitch-lab-scheduler.js", import.meta.url), "utf8");
   assert.match(scheduler, /isMandateReviewDay\(/, "the scheduler must use the same rule the website shows");
   assert.match(scheduler, /MANDATE_REVIEW_ET\.minute\} \$\{MANDATE_REVIEW_ET\.hour\} \* \* 1-5/, "the review cron takes its time from the shared rule");

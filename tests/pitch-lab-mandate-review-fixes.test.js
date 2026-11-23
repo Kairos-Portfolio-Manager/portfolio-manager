@@ -178,12 +178,20 @@ test("running the weekly job twice stores one row and sends one Telegram digest"
     async del(key) { values.delete(key); },
   };
   let sends = 0;
+  let files = 0;
+  let images = 0;
   const env = { PITCH_LAB_ENABLED: "1" };
   const send = async () => { sends += 1; };
-  const first = await runPitchLabMandateReview({ env, now: () => NOW, store, redis, send });
-  const second = await runPitchLabMandateReview({ env, now: () => new Date(NOW.getTime() + 300_000), store, redis, send });
+  const sendFile = async () => { files += 1; };
+  const sendImage = async () => { images += 1; };
+  const first = await runPitchLabMandateReview({ env, now: () => NOW, store, redis, send, sendFile, sendImage });
+  const afterFirst = { sends, files, images };
+  const second = await runPitchLabMandateReview({ env, now: () => new Date(NOW.getTime() + 300_000), store, redis, send, sendFile, sendImage });
   assert.equal(first.stored, true);
   assert.equal(second.stored, true);
   assert.equal(pool.rows.size, 1, "a rerun must not append a second review");
-  assert.equal(sends, 1, "a rerun must not send a second digest");
+  assert.deepEqual({ files: afterFirst.files, images: afterFirst.images }, { files: 1, images: 1 }, "one spreadsheet and one chart per review");
+  assert.ok(afterFirst.sends >= 2, "the review message and the paste-ready conclusion");
+  assert.deepEqual({ sends, files, images }, afterFirst, "a rerun must not send anything again");
+  assert.equal(first.chartSent && first.spreadsheetSent && first.conclusionSent, true);
 });

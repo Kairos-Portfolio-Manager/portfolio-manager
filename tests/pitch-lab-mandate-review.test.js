@@ -38,43 +38,30 @@ test("throws if report is not an object", () => {
 
 // ─── Data gate ───────────────────────────────────────────────────────────────
 
-test("returns insufficient_data when the report has too few graded pitches", () => {
+test("below the sample minimums the review still runs every week, labelled early evidence", () => {
   const report = makeReport();
-  // Patch the all-period to look like there are only 10 graded pitches.
+  // Patch the all-period to look like there are only 10 graded pitches over 3 weeks.
   const patched = {
     ...report,
     periods: report.periods.map((p) =>
-      p.id === "all"
-        ? {
-            ...p,
-            horizons: p.horizons.map((h) => ({
-              ...h,
-              graded: 10,
-              conviction: { ...h.conviction, n: 10, clusters: 3 },
-            })),
-          }
-        : p,
+      p.id === "all" ? { ...p, horizons: p.horizons.map((h) => ({ ...h, graded: 10, clusters: 3 })) } : p,
     ),
   };
   const review = generateMandateReview(patched, agentScoring);
-  assert.equal(review.status, "insufficient_data");
-  assert.ok(review.insufficientData, "insufficientData block present");
-  assert.ok(review.insufficientData.moreNeeded.pitches > 0);
-  assert.equal(review.metrics.length, 0, "no metric suggestions when insufficient");
+  assert.notEqual(review.status, "insufficient_data", "no gate any more");
+  assert.equal(review.sample.stage, "early");
+  assert.deepEqual({ graded: review.sample.gradedPitches, weeks: review.sample.independentWeeks, more: review.sample.moreWeeks }, { graded: 10, weeks: 3, more: 5 });
+  assert.ok(review.adjustments, "the weight table is always there");
+  assert.ok(review.metrics.length > 0);
+  assert.ok(review.conviction, "conviction is reported too");
+  assert.match(review.summary.headline, /Early evidence: 3 of 8 weeks, 10 of 30 pitches\./);
+  assert.match(review.conclusion, /^Mandate Review .* conclusion \(suggestions only; nothing has been changed\)/);
 });
 
-test("insufficient_data review has no conviction block", () => {
-  const report = makeReport();
-  const patched = {
-    ...report,
-    periods: report.periods.map((p) =>
-      p.id === "all"
-        ? { ...p, horizons: p.horizons.map((h) => ({ ...h, graded: 5, conviction: { ...h.conviction, n: 5, clusters: 2 } })) }
-        : p,
-    ),
-  };
-  const review = generateMandateReview(patched, agentScoring);
-  assert.equal(review.conviction, null);
+test("with enough data the stage is established and the headline carries no early note", () => {
+  const review = generateMandateReview(makeReport(), agentScoring);
+  assert.equal(review.sample.stage, "established");
+  assert.doesNotMatch(review.summary.headline, /Early evidence/);
 });
 
 // ─── Sufficient data ─────────────────────────────────────────────────────────

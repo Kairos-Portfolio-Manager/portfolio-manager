@@ -77,13 +77,27 @@ test("one bad week does not downgrade a metric; an unstable sign does", () => {
   for (const adjustments of [nineOfTen, flipFlop, thin]) assertBalanced(adjustments);
 });
 
-test("the weekly columns alone never create a suggestion", () => {
-  // Positive in every single week, but the aggregate did not survive the false-discovery control.
+test("without a significant finding, the weekly tilt still moves 50 bps toward the better-correlated metric", () => {
+  // Positive in every week, but the aggregate did not survive the false-discovery control:
+  // not a finding, so only the weekly tilt applies (revGrowth +0.08 vs revBeat +0.01 in category A).
   const adjustments = buildMandateAdjustments(matrix({ revGrowth: { verdict: "inconclusive", rho: 0.08, q: 0.3, positive: 10, negative: 0 } }), agentScoring);
-  assert.deepEqual({ direction: rowOf(adjustments, "revGrowth").direction, change: rowOf(adjustments, "revGrowth").changeBps }, { direction: "no_change", change: 0 });
-  // A positive verdict whose q-value is above the threshold is not acted on either.
+  const up = rowOf(adjustments, "revGrowth");
+  const down = rowOf(adjustments, "revBeat");
+  assert.deepEqual({ dir: up.direction, conf: up.confidenceLabel, basis: up.basis, change: up.changeBps, against: up.forcedAgainst }, { dir: "more", conf: "tilt", basis: "forced_weekly_tilt", change: 50, against: "revBeat" });
+  assert.deepEqual({ dir: down.direction, change: down.changeBps }, { dir: "less", change: -50 });
+  assertBalanced(adjustments);
+  // Off: the old rule (no change without a finding).
+  const off = buildMandateAdjustments(matrix({ revGrowth: { verdict: "inconclusive", rho: 0.08, q: 0.3 } }), agentScoring, { forcedTilt: false });
+  assert.equal(rowOf(off, "revGrowth").direction, "no_change");
+  // A positive verdict whose q-value is above the threshold is not a significant move either.
   const loose = buildMandateAdjustments(matrix({ revGrowth: { ...POSITIVE, q: 0.2 } }), agentScoring);
-  assert.equal(rowOf(loose, "revGrowth").direction, "no_change");
+  assert.equal(rowOf(loose, "revGrowth").basis, "forced_weekly_tilt");
+  // Too few pitches, or a tie, moves nothing; insufficient-data verdicts still tilt.
+  const thin = buildMandateAdjustments(matrix({ revGrowth: { rho: 0.08 }, revBeat: { rho: 0.01 } }), agentScoring, { forcedMinPitches: 1000 });
+  assert.equal(rowOf(thin, "revGrowth").changeBps, 0);
+  const early = buildMandateAdjustments(matrix({ revGrowth: { verdict: "insufficient_data", rho: 0.2 }, revBeat: { verdict: "insufficient_data", rho: -0.1 } }), agentScoring);
+  assert.equal(rowOf(early, "revGrowth").changeBps, 50);
+  assert.equal(rowOf(early, "revBeat").changeBps, -50);
 });
 
 test("a significantly negative aggregate is less weight, flagged for a direction check", () => {
@@ -239,16 +253,19 @@ test("the Telegram table words each kind of row plainly", () => {
   assert.match(message, /Label epsTrajectory: no change \(corr \+0\.01, positive 5 of 10 weeks\)/);
 });
 
-test("below the sample minimums there is no table, and an older report without a matrix changes nothing", () => {
+test("below the sample minimums there is still a table (early evidence), and an older report without a matrix changes nothing", () => {
   const thin = {
     ...report,
     periods: report.periods.map((p) => (p.id === "all" ? { ...p, horizons: p.horizons.map((h) => ({ ...h, graded: 10, clusters: 3 })) } : p)),
   };
-  const insufficient = generateMandateReview(thin, agentScoring);
-  assert.equal(insufficient.status, "insufficient_data");
-  assert.equal(insufficient.adjustments, null);
-  assert.ok(insufficient.weeklyMatrix.horizons.length > 0, "the weeks so far are still shown");
-  assert.doesNotMatch(formatMandateReviewTelegram(insufficient), /Suggested weight changes/);
+  const early = generateMandateReview(thin, agentScoring);
+  assert.equal(early.sample.stage, "early");
+  assert.ok(early.adjustments.rows.length === 9);
+  assert.ok(early.weeklyMatrix.horizons.length > 0);
+  const message = formatMandateReviewTelegram(early);
+  assert.match(message, /Suggested weight changes/);
+  assert.match(message, /Weekly correlation with beating SPY \(10-day results/);
+  assert.match(message, /Early evidence: 3 of 8 weeks/);
 
   const { weeklyMatrix: _dropped, ...older } = report;
   const legacy = generateMandateReview(older, agentScoring, { now: new Date("2026-10-02T23:40:00Z") });
