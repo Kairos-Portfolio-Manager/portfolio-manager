@@ -397,6 +397,26 @@ Not built: range/threshold suggestions (needs returns by scoring band first), ov
 metrics (partial correlation), out-of-sample scoring of frozen suggestions, and a sector-neutral
 check column.
 
+## Tracked metrics (category E) and the shape check
+
+**Since 2026-12-03** (`docs/releases/2026-12-03-tracked-metrics-shape.md`).
+
+- `TRACKED_METRICS` (`config/scoring/mandate-v2.js`) are real mandate weights held at 0 points in
+  category E: momentum1m, momentum3m, atrBelow20dHigh, priceVs200dma, rsi14, relativeVolume,
+  operatingMargin, fcfYield, daysToEarnings. `reviewScoring(agentId)` merges them for the review;
+  the live scorer reads `AGENT_SCORING` only. The matrix carries them with `group: "tracked"`
+  (basis `peer_percentile` for operating margin / FCF yield when 8+ peers, else `raw`).
+- Adjustments: `promoteTracked` moves 0.5 pt (1 pt when significant) from the weakest weighted
+  metric to the best tracked one each week (`tracked_tilt` / `funds_tracked_metric`,
+  `crossCategory: true`). A tracked metric that works against returns stays at 0 (`already_zero`).
+  Promoting one to real points needs live-scorer support in `lib/mandate-score.js` first.
+- Shape check (`shape-check.js`): `matrix.horizons[].metrics[].shape` (`rising | falling |
+  sweet_spot | flat`, buckets, top-minus-bottom) and `.bands` (peer-percentile metrics), decided
+  on a week-by-week t interval at 99%. `review.shape` (`summarizeShapes` in `mandate-review.js`)
+  keeps a falling / sweet-spot finding only when another holding period agrees (or none is checked
+  yet, then marked "seen at N days only"). Suggestions are text; changing a direction or a band is
+  a mandate change for a person to approve.
+
 ## Report contract (what the website reads)
 
 `report.json`, `schemaVersion: "pitch-lab.report.v3"` (v2 added `peerMetrics` per horizon and `dataCoverage`; v3 analyses conviction one scale at a time — `conviction` is the 1–10 cohort, `convictionLegacy` the old 1–5 pitches, never mixed — and adds `mandateScore` and per-horizon `clusters`; pitch records are `pitch-lab.pitch.v3`):
