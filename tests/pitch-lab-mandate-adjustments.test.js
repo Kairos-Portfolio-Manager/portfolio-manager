@@ -209,7 +209,7 @@ test("a review sized from real analysis output is balanced and keeps a bounded n
   assert.equal(review.status, "has_suggestions");
   for (const horizon of review.weeklyMatrix.horizons) {
     assert.ok(horizon.weeks.length <= REVIEW_MATRIX_WEEKS);
-    assert.equal(horizon.metrics.length, 9);
+    assert.equal(horizon.metrics.length, 18, "nine mandate metrics + nine tracked 0-weight ones");
     assert.ok(horizon.metrics.every((m) => m.cells.length === horizon.weeks.length));
   }
   assert.ok(report.weeklyMatrix.horizons[0].weeks.length > REVIEW_MATRIX_WEEKS, "the report itself keeps every week");
@@ -273,4 +273,43 @@ test("below the sample minimums there is still a table (early evidence), and an 
   assert.equal(legacy.weeklyMatrix, null);
   assert.doesNotMatch(formatMandateReviewTelegram(legacy), /Suggested weight changes/);
   assert.deepEqual(legacy.metrics, generateMandateReview(report, agentScoring, { now: new Date("2026-10-02T23:40:00Z") }).metrics, "the original per-metric verdicts are untouched");
+});
+
+// ─── Tracked 0-weight metrics (category E) ───────────────────────────────────
+import { TRACKED_METRICS, reviewScoring } from "../config/scoring/mandate-v2.js";
+
+const TRACKED_IDS = Object.keys(TRACKED_METRICS["agent-1"].E.metrics);
+const fullMatrix = (overrides = {}, horizonDays = 10) => ({ horizons: [{ horizonDays, metrics: [...ORDER, ...TRACKED_IDS].map((id) => metric(id, overrides[id])) }] });
+const withE = reviewScoring("agent-1");
+
+test("tracked metrics are real rows at 0 weight, and never go below zero", () => {
+  const adjustments = buildMandateAdjustments(fullMatrix({ rsi14: { verdict: "negative", rho: -0.3, q: 0.01 } }), withE);
+  assert.equal(adjustments.rows.length, 18);
+  assert.deepEqual(adjustments.rows.filter((r) => r.category === "E").map((r) => r.currentBps), Array(9).fill(0));
+  assert.deepEqual({ dir: rowOf(adjustments, "rsi14").direction, basis: rowOf(adjustments, "rsi14").basis, change: rowOf(adjustments, "rsi14").changeBps }, { dir: "no_change", basis: "already_zero", change: 0 });
+  assert.equal(adjustments.currentTotalBps, 10_000);
+  assert.equal(adjustments.netChangeBps, 0);
+});
+
+test("weight moves onto the best tracked metric from the weakest weighted metric in the whole mandate", () => {
+  const adjustments = buildMandateAdjustments(fullMatrix({
+    momentum1m: { rho: 0.25 }, rsi14: { rho: 0.1 },
+    peerValuation: { rho: -0.2 }, // the weakest weighted metric anywhere
+  }), withE);
+  const up = rowOf(adjustments, "momentum1m");
+  const down = rowOf(adjustments, "peerValuation");
+  assert.deepEqual({ dir: up.direction, conf: up.confidenceLabel, basis: up.basis, change: up.changeBps, from: up.fundedBy, cross: up.crossCategory }, { dir: "more", conf: "tilt", basis: "tracked_tilt", change: 50, from: "peerValuation", cross: true });
+  assert.deepEqual({ dir: down.direction, basis: down.basis, change: down.changeBps, to: down.fundsMetric }, { dir: "less", basis: "funds_tracked_metric", change: -50, to: "momentum1m" });
+  assert.equal(adjustments.netChangeBps, 0, "the mandate stays at 100");
+  assert.equal(adjustments.rows.filter((r) => r.category === "E" && r.changeBps !== 0).length, 1, "one tracked move a week at most");
+  // The donor's category still gets its own weekly tilt among the other metrics.
+  assert.ok(adjustments.rows.filter((r) => r.category === "C" && !r.crossCategory).every((r) => Math.abs(r.changeBps) <= 50));
+  // A significant, recommended finding moves a full point.
+  const strong = buildMandateAdjustments(fullMatrix({ momentum1m: { verdict: "positive", rho: 0.3, q: 0.01, positive: 9, negative: 1 }, peerValuation: { rho: -0.2 } }), withE);
+  assert.deepEqual({ change: rowOf(strong, "momentum1m").changeBps, basis: rowOf(strong, "momentum1m").basis }, { change: 100, basis: "aggregate_positive" });
+  // No move when the best tracked metric is not better than the weakest weighted one.
+  const weaker = buildMandateAdjustments(fullMatrix({ momentum1m: { rho: -0.5 }, momentum3m: { rho: -0.5 }, atrBelow20dHigh: { rho: -0.5 }, priceVs200dma: { rho: -0.5 }, rsi14: { rho: -0.5 }, relativeVolume: { rho: -0.5 }, operatingMargin: { rho: -0.5 }, fcfYield: { rho: -0.5 }, daysToEarnings: { rho: -0.5 } }), withE);
+  assert.ok(weaker.rows.filter((r) => r.category === "E").every((r) => r.changeBps === 0));
+  // Too few pitches, or turned off: no move.
+  assert.ok(buildMandateAdjustments(fullMatrix({ momentum1m: { rho: 0.25 } }), withE, { trackedMoves: false }).rows.filter((r) => r.category === "E").every((r) => r.changeBps === 0));
 });

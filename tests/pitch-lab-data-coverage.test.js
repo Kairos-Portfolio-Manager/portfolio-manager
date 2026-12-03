@@ -138,7 +138,9 @@ test("the consensus collector skips names already observed today, and fails loud
 test("currentAgentScoring reads the weights fresh and says when the running process is behind", async () => {
   const live = await currentAgentScoring();
   assert.equal(live.stale, false);
-  assert.deepEqual(Object.keys(live.scoring.categories), Object.keys(agentScoring.categories));
+  // The live categories, plus the tracked 0-weight category E the review also weighs.
+  assert.deepEqual(Object.keys(live.scoring.categories), [...Object.keys(agentScoring.categories), "E"]);
+  assert.ok(Object.values(live.scoring.categories.E.metrics).every((m) => m.points === 0));
   const edited = structuredClone(agentScoring);
   edited.categories.A.metrics.revGrowth.points = 16;
   edited.categories.A.metrics.revBeat.points = 9;

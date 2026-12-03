@@ -568,3 +568,40 @@ test("pitch lab never imports production write paths", async () => {
     assert.ok(!forbidden.test(source), `${file.pathname} imports a production write path`);
   }
 });
+
+// ─── Tracked 0-weight metric features (2026-12-03) ───────────────────────────
+import { TRACKED_FEATURES, trackedFundamentals } from "../lib/pitch-lab/features.js";
+import { trackedPeerPercentiles } from "../lib/pitch-lab-peer-bridge.js";
+
+test("tracked fundamentals: operating margin and FCF yield (SEC first, Yahoo fallback) and days to earnings", () => {
+  const asOf = "2026-12-03T23:40:00Z";
+  const yahoo = { marketCap: 2e9, raw: { financialData: { operatingMargins: 0.21, freeCashflow: 1e8 }, calendarEvents: { earnings: { earningsDate: ["2026-11-01T00:00:00Z", "2026-12-15T20:00:00Z"] } } } };
+  assert.deepEqual(trackedFundamentals({ fundamentals: yahoo, asOf }), { operatingMargin: 0.21, fcfYield: 0.05, daysToEarnings: 12 });
+  // SEC filings win when they can produce the 12-month figures.
+  const q = (end, val, start) => ({ start, end, val, filed: end, form: "10-Q", fy: 2026, fp: null, frame: null });
+  const quarters = (vals) => [q("2026-03-31", vals[0], "2026-01-01"), q("2026-06-30", vals[1], "2026-04-01"), q("2026-09-30", vals[2], "2026-07-01"), q("2025-12-31", vals[3], "2025-10-01")];
+  const sec = { facts: { "us-gaap": {
+    Revenues: { units: { USD: quarters([100, 100, 100, 100]) } },
+    OperatingIncomeLoss: { units: { USD: quarters([10, 10, 10, 10]) } },
+    NetCashProvidedByUsedInOperatingActivities: { units: { USD: quarters([30e6, 30e6, 30e6, 30e6]) } },
+    PaymentsToAcquirePropertyPlantAndEquipment: { units: { USD: quarters([5e6, 5e6, 5e6, 5e6]) } },
+  } } };
+  const both = trackedFundamentals({ fundamentals: yahoo, companyfacts: sec, asOf });
+  assert.equal(both.operatingMargin, 0.1);
+  assert.equal(both.fcfYield, 100e6 / 2e9);
+  // No future earnings date → missing, never guessed.
+  assert.equal(trackedFundamentals({ fundamentals: { raw: {} }, asOf }).daysToEarnings, null);
+  assert.equal(TRACKED_FEATURES.length, 5);
+});
+
+test("the model is not shown the tracked features", () => {
+  const prompt = buildPitchPrompt({ ticker: "X", features: { operatingMargin: { value: 0.2 }, daysToEarnings: { value: 3 } }, entryReference: { price: 10, asOf: "2026-12-03T00:00:00Z" } });
+  assert.doesNotMatch(prompt, /operatingMargin|daysToEarnings|fcfYield/);
+});
+
+test("tracked peer percentiles need 8 industry peers with the value", () => {
+  const peers = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`P${i}`, { quant: { operatingMargin: i / 10, fcfYield: i < 3 ? 0.01 : null } }]));
+  const out = trackedPeerPercentiles({ features: { operatingMargin: { value: 0.85, asOf: "2026-12-03T00:00:00Z" }, fcfYield: { value: 0.02 } }, peerMetrics: peers, peerTickers: Object.keys(peers) });
+  assert.ok(out.operatingMarginPeerPct.value > 0.85);
+  assert.deepEqual(out.fcfYieldPeerPct, { value: null, asOf: null, missingReason: "peer_rank_unavailable" });
+});

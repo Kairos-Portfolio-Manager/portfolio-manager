@@ -5,9 +5,12 @@ import { analyzePitchLab, isoWeekKey } from "../lib/pitch-lab/analysis.js";
 import { FEATURE_CATALOG } from "../lib/pitch-lab/features.js";
 import { PEER_RANK_METRIC_IDS } from "../lib/pitch-lab/peer-rank.js";
 import { seededRandom } from "../lib/pitch-lab/stats.js";
-import { WEEKLY_MATRIX_VERSION, buildWeeklyMatrix, isoWeekKey as matrixWeekKey, trimWeeklyMatrix } from "../lib/pitch-lab/weekly-matrix.js";
+import { TRACKED_METRICS } from "../config/scoring/mandate-v2.js";
+import { WEEKLY_MATRIX_VERSION, buildWeeklyMatrix as buildMatrixRaw, isoWeekKey as matrixWeekKey, trimWeeklyMatrix } from "../lib/pitch-lab/weekly-matrix.js";
 
 const DAY_MS = 86_400_000;
+// The analysis passes the tracked 0-weight metric specs; tests do the same.
+const buildWeeklyMatrix = (args) => buildMatrixRaw({ trackedSpecs: TRACKED_METRICS["agent-1"].E.metrics, ...args });
 // Every stored pitch records every catalog feature; here they are all "missing" so only the peer ranks carry signal.
 const NO_FEATURES = Object.fromEntries(FEATURE_CATALOG.map((feature) => [feature.id, { value: null, missing: true }]));
 const addDays = (dateStr, days) => new Date(Date.parse(`${dateStr}T12:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -48,7 +51,10 @@ test("the matrix always has the nine mandate metrics, in mandate order, and one 
   const matrix = buildWeeklyMatrix({ pitches, outcomes });
   assert.equal(matrix.version, WEEKLY_MATRIX_VERSION);
   const [horizon] = matrix.horizons;
-  assert.deepEqual(horizon.metrics.map((m) => m.id), [...PEER_RANK_METRIC_IDS]);
+  // The nine mandate metrics, then the nine tracked 0-weight ones (category E).
+  assert.deepEqual(horizon.metrics.filter((m) => m.group === "mandate").map((m) => m.id), [...PEER_RANK_METRIC_IDS]);
+  assert.deepEqual(horizon.metrics.filter((m) => m.group === "tracked").map((m) => m.id), ["momentum1m", "momentum3m", "atrBelow20dHigh", "priceVs200dma", "rsi14", "relativeVolume", "operatingMargin", "fcfYield", "daysToEarnings"]);
+  assert.deepEqual(horizon.metrics.map((m) => m.group), [...Array(9).fill("mandate"), ...Array(9).fill("tracked")]);
   assert.deepEqual(horizon.weeks.map((w) => w.week), ["2026-W02", "2026-W03", "2026-W04", "2026-W05"]);
   assert.deepEqual(horizon.weeks.map((w) => w.weekStart), ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26"]);
   assert.equal(horizon.weeks[0].graded, 30);
@@ -239,4 +245,19 @@ test("two metrics that rank the same pitches the same way are reported as overla
   assert.deepEqual({ a: horizon.overlaps[0].a, b: horizon.overlaps[0].b, n: horizon.overlaps[0].n }, { a: "revGrowth", b: "epsTrajectory", n: 80 });
   assert.ok(horizon.overlaps[0].rho > 0.95);
   assert.deepEqual(buildWeeklyMatrix(data).horizons[0].overlaps, [], "independent metrics are not flagged");
+});
+
+test("tracked metrics are read on their raw value, sign-flipped when lower is assumed better, or on their peer rank when peers cover them", () => {
+  const { pitches, outcomes } = synthetic({ weeks: 4, perWeek: 20 });
+  // atrBelow20dHigh: lower assumed better. Plant "closer to the high did better".
+  const random = seededRandom(5);
+  const withFeatures = pitches.map((p) => ({ ...p, features: { ...p.features, atrBelow20dHigh: { value: random() * 4 }, operatingMargin: { value: random() }, operatingMarginPeerPct: { value: random() } } }));
+  const atrOf = new Map(withFeatures.map((p) => [p.id, p.features.atrBelow20dHigh.value]));
+  const planted = outcomes.map((o) => ({ ...o, excessReturn: o.excessReturn - 0.03 * atrOf.get(o.pitchId) }));
+  const matrix = buildWeeklyMatrix({ pitches: withFeatures, outcomes: planted });
+  const atrRow = row(matrix, "atrBelow20dHigh");
+  assert.equal(atrRow.basis, "raw");
+  assert.ok(atrRow.aggregate.rho > 0.4, `sign-flipped: closer to the high worked, as assumed (${atrRow.aggregate.rho})`);
+  assert.equal(row(matrix, "operatingMargin").basis, "peer_percentile", "peer rank used where it covers the pitches");
+  assert.equal(row(matrix, "fcfYield").aggregate.n, 0, "no data: listed, empty");
 });

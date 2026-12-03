@@ -27,7 +27,7 @@ import { renderReportHtml } from "../lib/pitch-lab/render-html.js";
 import { defaultPitchLabDir, openPitchStore } from "../lib/pitch-lab/store.js";
 import { generateMandateReview } from "../lib/pitch-lab/mandate-review.js";
 import { writeReviewExport } from "../lib/pitch-lab/review-export-files.js";
-import { AGENT_SCORING } from "../config/scoring/mandate-v2.js";
+import { reviewScoring } from "../config/scoring/mandate-v2.js";
 
 const args = process.argv.slice(2);
 const command = args.find((a) => !a.startsWith("--"));
@@ -145,7 +145,7 @@ switch (command) {
     const demo = args.includes("--demo");
     const { pitches, outcomes } = demo ? generateDemoData({ horizons }) : (() => { const store = openPitchStore(dir); return { pitches: store.listPitches(), outcomes: store.listOutcomes() }; })();
     const report = analyzePitchLab({ pitches, outcomes, horizons });
-    const review = generateMandateReview(report, AGENT_SCORING["agent-1"], { agentId: "agent-1" });
+    const review = generateMandateReview(report, reviewScoring("agent-1"), { agentId: "agent-1" });
     const written = writeReviewExport({ review, report, pitches, outcomes, outDir: path.resolve(flag("out", path.join(dir, demo ? "demo" : "", "review-export"))) });
     console.log(`\nMandate Review export — ${review.status}${report.isSyntheticDemo ? " (SYNTHETIC DEMO DATA)" : ""}, ${pitches.length} pitches`);
     console.log(`  tabs: ${written.sheets.join(", ")}`);

@@ -324,10 +324,14 @@ export async function runPitchLabReport({ env = process.env, now = () => new Dat
  */
 export async function currentAgentScoring({ agentId = AGENT_ID, loaded = AGENT_SCORING[agentId], importFresh } = {}) {
   const load = importFresh ?? (() => import(`../config/scoring/mandate-v2.js?fresh=${Date.now()}`));
-  const scoring = (await load()).AGENT_SCORING?.[agentId];
+  const fresh = await load();
+  const scoring = fresh.AGENT_SCORING?.[agentId];
   if (!scoring?.categories) throw new Error(`no mandate scoring config for ${agentId} on disk — refusing to review against unknown weights`);
   const weights = (config) => JSON.stringify(Object.entries(config?.categories ?? {}).map(([id, category]) => [id, category.maxPoints, Object.entries(category.metrics ?? {}).map(([metricId, spec]) => [metricId, spec.points, spec.higherIsBetter !== false])]));
-  return { scoring, stale: weights(scoring) !== weights(loaded) };
+  // The review also weighs the tracked 0-weight category (TRACKED_METRICS) from the same file;
+  // staleness is judged on the live weights only.
+  const withTracked = typeof fresh.reviewScoring === "function" ? fresh.reviewScoring(agentId, scoring) : scoring;
+  return { scoring: withTracked, stale: weights(scoring) !== weights(loaded) };
 }
 
 /**

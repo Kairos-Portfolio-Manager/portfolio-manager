@@ -66,7 +66,14 @@ test("peer quant vector retains only sourced current fundamental fields", () => 
     summaryDetail: { trailingPE: 18 },
     defaultKeyStatistics: { pegRatio: 1.4 },
   }));
-  assert.deepEqual(vector, { revenueGrowth: 0.3, earningsGrowth: 0.2, profitMargins: 0.4, returnOnEquity: 0.3, trailingPE: 18, debtToEquity: 15, pegRatio: 1.4 });
+  assert.deepEqual(vector, { revenueGrowth: 0.3, earningsGrowth: 0.2, profitMargins: 0.4, returnOnEquity: 0.3, trailingPE: 18, debtToEquity: 15, pegRatio: 1.4, operatingMargin: null, fcfYield: null });
+});
+
+test("peer quant vector carries the tracked operating margin and FCF yield (FCF over market cap)", () => {
+  const vector = extractPeerQuantVector({ marketCap: 2e9, raw: { financialData: { operatingMargins: 0.18, freeCashflow: 1e8 } } });
+  assert.equal(vector.operatingMargin, 0.18);
+  assert.equal(vector.fcfYield, 0.05);
+  assert.equal(extractPeerQuantVector({ raw: { financialData: { freeCashflow: 1e8 } } }).fcfYield, null, "no market cap, no yield");
 });
 
 test("EDGAR companyfacts populate & override the EDGAR-sourced metrics", () => {

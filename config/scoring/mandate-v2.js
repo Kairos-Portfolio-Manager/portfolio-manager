@@ -173,3 +173,42 @@ export const ABSOLUTE_TABLE_REQUIREMENTS = Object.freeze({
     balanceSheet: "threeYearLeverageAndCoverageHistory", instOwnershipDir: "ownershipChangePoints", thirteenF: "13fQuarterlyChange + 13fPriorQuarterChange",
   }),
 });
+
+/**
+ * Category E — tracked metrics at 0 weight (Sam C, 2026-12-03). Real mandate weights that
+ * are 0 today: the weekly Mandate Review tracks them, shows them in its table, chart and
+ * matrix, and can suggest moving weight onto them. The LIVE scorer does not read this
+ * export (it reads AGENT_SCORING only), so at 0 weight nothing about live scores changes.
+ *
+ * Giving one of these real weight is a mandate change AND needs scorer support first (an
+ * evidence binding, peer distribution or absolute bands in lib/mandate-score.js); the
+ * review's conclusion says so. `higherIsBetter` is the direction the review assumes; the
+ * shape check reports when the data says otherwise. `feature` is the Pitch Lab feature the
+ * value is read from; `peerFeature`, when set, is its industry-peer percentile.
+ */
+export const TRACKED_METRICS = Object.freeze({
+  "agent-1": Object.freeze({
+    E: Object.freeze({
+      label: "Market & cash signals (tracked, 0 pts)",
+      maxPoints: 0,
+      metrics: Object.freeze({
+        momentum1m: { points: 0, higherIsBetter: true, feature: "momentum1m", compare: "raw", note: "% change over 21 sessions" },
+        momentum3m: { points: 0, higherIsBetter: true, feature: "momentum3m", compare: "raw", note: "% change over 63 sessions" },
+        atrBelow20dHigh: { points: 0, higherIsBetter: false, feature: "atrBelow20dHigh", compare: "raw", note: "ATRs below the 20-session high; closer to the high assumed better" },
+        priceVs200dma: { points: 0, higherIsBetter: true, feature: "priceVs200dma", compare: "raw", note: "close vs 200-day average" },
+        rsi14: { points: 0, higherIsBetter: true, feature: "rsi14", compare: "raw", note: "14-day RSI (0-100)" },
+        relativeVolume: { points: 0, higherIsBetter: true, feature: "relativeVolume", compare: "raw", note: "today's volume vs the prior 30-day average" },
+        operatingMargin: { points: 0, higherIsBetter: true, feature: "operatingMargin", peerFeature: "operatingMarginPeerPct", compare: "industry_percentile", note: "12-month operating income / revenue" },
+        fcfYield: { points: 0, higherIsBetter: true, feature: "fcfYield", peerFeature: "fcfYieldPeerPct", compare: "industry_percentile", note: "12-month free cash flow / market cap" },
+        daysToEarnings: { points: 0, higherIsBetter: false, feature: "daysToEarnings", compare: "raw", note: "calendar days to the next scheduled report; nearer assumed better" },
+      }),
+    }),
+  }),
+});
+
+/** One agent's scoring config with its tracked 0-weight category appended (review use only). */
+export function reviewScoring(agentId, scoring = AGENT_SCORING[agentId]) {
+  const tracked = TRACKED_METRICS[agentId];
+  if (!scoring || !tracked) return scoring;
+  return { ...scoring, categories: { ...scoring.categories, ...tracked } };
+}
