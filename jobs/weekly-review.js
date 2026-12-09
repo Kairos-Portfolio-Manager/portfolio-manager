@@ -1,3 +1,4 @@
+import { SONNET_MODEL, modelFromEnv, effortFromEnv } from "../config/anthropic-models.js";
 import "dotenv/config";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
@@ -22,7 +23,10 @@ import { sendMessage as sendTelegram } from "../lib/telegram.js";
  */
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY?.trim(), maxRetries: 0 });
-const WEEKLY_REVIEW_MODEL = "claude-sonnet-4-6";
+const WEEKLY_REVIEW_MODEL = modelFromEnv(process.env, "WEEKLY_REVIEW_MODEL", SONNET_MODEL);
+const WEEKLY_REVIEW_EFFORT = effortFromEnv(process.env, "WEEKLY_REVIEW_EFFORT", "low");
+// Sonnet 5.5 always thinks and thinking counts against max_tokens; 500 was sized for no thinking.
+const WEEKLY_REVIEW_MAX_TOKENS = 3000;
 
 const LESSON_PROMPT_RULES = `You write weekly calibration lessons for an investment research agent, based ONLY on the deterministic scorecard provided. Rules:
 - At most 3 new lessons. Zero is a fine answer — most weeks with little matured data deserve zero.
@@ -46,7 +50,8 @@ export async function generateLessons(scorecard, existingLessons, { monthlyBudge
     : "No existing weekly lessons.";
   const request = {
     model: WEEKLY_REVIEW_MODEL,
-    max_tokens: 500,
+    max_tokens: WEEKLY_REVIEW_MAX_TOKENS,
+    output_config: { effort: WEEKLY_REVIEW_EFFORT },
     system: [{ type: "text", text: LESSON_PROMPT_RULES }],
     messages: [{ role: "user", content: `${formatScorecardForPrompt(scorecard)}\n\n${existingBlock}` }],
   };

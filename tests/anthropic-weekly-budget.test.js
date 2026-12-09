@@ -24,7 +24,7 @@ const atCap = JSON.stringify({
 test("weekly review checks the monthly ceiling before its Anthropic call", async () => {
   const hash = {};
   const monthlyBudget = createAnthropicMonthlyBudget({
-    env: { ANTHROPIC_MONTHLY_MAX_USD: "1" },
+    env: { ANTHROPIC_MONTHLY_MAX_USD: "1", ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" },
     now: () => NOW,
     redis: {
       async lrange(key) { return key.endsWith("2026-07-14") ? [atCap] : []; },

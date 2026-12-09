@@ -112,9 +112,9 @@ test("two bounded format retries recover a malformed model response", async () =
   assert.equal(calls, 3);
   assert.equal(recommendation.outputInvalid, false);
   assert.equal(recommendation.formatRecoveryAttempts, 2);
-  assert.equal(requests[0].max_tokens, 1400);
-  assert.equal(requests[1].max_tokens, 2000);
-  assert.equal(requests[2].max_tokens, 2000);
+  assert.equal(requests[0].max_tokens, 8000);
+  assert.equal(requests[1].max_tokens, 12000);
+  assert.equal(requests[2].max_tokens, 12000);
 });
 
 test("the actual model request carries the fractional-share policy", async () => {
@@ -265,7 +265,12 @@ test("model responses use a forced strict decision tool and parse its typed payl
     recordUsage: async () => ({ persisted: false }),
   });
 
-  assert.equal(request.tool_choice.name, "submit_research_decision");
+  // Opus 5.5 rejects forced tool_choice (400): the request must use auto + a strict tool.
+  assert.deepEqual(request.tool_choice, { type: "auto" });
+  assert.equal(request.model, "claude-opus-5-5");
+  assert.deepEqual(request.output_config, { effort: "medium" });
+  assert.equal(request.tools[0].name, "submit_research_decision");
+  assert.match(request.messages[0].content, /calling the submit_research_decision tool/);
   assert.equal(request.tools[0].strict, true);
   assert.equal(recommendation.outputInvalid, false);
   assert.equal(recommendation.action, "HOLD");

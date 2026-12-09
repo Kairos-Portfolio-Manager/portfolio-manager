@@ -88,3 +88,25 @@ test("request upper bound covers worst input/cache pricing and max output", () =
     /max_tokens/
   );
 });
+
+test("2026-12-09 table prices the 5.5 models with their own cache-read rates and keeps 4.x rollback priced", () => {
+  const V = "anthropic-global-standard-2026-12-09";
+  assert.equal(pricingVersionForDate("2026-12-08T23:59:59Z"), "anthropic-global-standard-2026-09-01");
+  assert.equal(pricingVersionForDate("2026-12-09T00:00:00Z"), V);
+  const one = (model, field) => estimateAnthropicUsageCost({ model, pricingVersion: V, usage: { [field]: 1_000_000 } }).estimatedCostUsd;
+  assert.equal(one("claude-opus-5-5", "inputTokens"), 4);
+  assert.equal(one("claude-opus-5-5", "outputTokens"), 20);
+  assert.equal(one("claude-opus-5-5", "cacheReadInputTokens"), 0.2);
+  assert.equal(one("claude-opus-5-5", "cacheCreation5mInputTokens"), 5);
+  assert.equal(one("claude-opus-5-5", "cacheCreation1hInputTokens"), 8);
+  assert.equal(one("claude-sonnet-5-5", "inputTokens"), 2);
+  assert.equal(one("claude-sonnet-5-5", "outputTokens"), 10);
+  assert.equal(one("claude-sonnet-5-5", "cacheReadInputTokens"), 0.1);
+  assert.equal(one("claude-sonnet-5", "inputTokens"), 2);
+  // Rollback targets stay callable and keep their 0.1x cache read.
+  assert.equal(one("claude-opus-4-8", "outputTokens"), 25);
+  assert.equal(one("claude-opus-4-8", "cacheReadInputTokens"), 0.5);
+  assert.equal(one("claude-sonnet-4-6", "outputTokens"), 15);
+  // Unlisted models stay refused rather than priced at zero.
+  assert.throws(() => estimateAnthropicUsageCost({ model: "claude-haiku-5-5", pricingVersion: V, usage: {} }), /No Anthropic price/);
+});

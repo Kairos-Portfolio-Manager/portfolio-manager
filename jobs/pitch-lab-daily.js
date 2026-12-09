@@ -13,11 +13,12 @@
  * Env:
  *   PITCH_LAB_ENABLED=1         enable the jobs
  *   DATABASE_URL                required canonical Pitch Lab store
- *   PITCH_LAB_MODEL             model id (default claude-sonnet-4-6)
+ *   PITCH_LAB_MODEL             model id (default claude-sonnet-5-5)
  *   PITCH_LAB_MAX_PITCHES       pitches per run (default 15)
- *   PITCH_LAB_MAX_USD           per-run spend cap (default 1.00)
+ *   PITCH_LAB_MAX_USD           per-run spend cap (default 2.00)
  *   PITCH_LAB_PEER_REQUESTS=1   let pitches queue peer-coverage requests (bridge flag)
  */
+import { SONNET_MODEL, effortFromEnv } from "../config/anthropic-models.js";
 import "dotenv/config";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -54,8 +55,11 @@ import { openPostgresPitchStore } from "../lib/pg/pitch-lab-store.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const AGENT_ID = "agent-1";
-const DEFAULT_MODEL = "claude-sonnet-4-6";
-const MAX_REPLY_TOKENS = 1200;
+const DEFAULT_MODEL = SONNET_MODEL;
+// Sonnet 5.5 always thinks and thinking counts against max_tokens; 1200 was sized for no thinking
+// and would truncate (-> reply_truncated, pitch dropped). Worst case 6000 x $10/M = $0.06 output.
+const MAX_REPLY_TOKENS = 6000;
+const PITCH_EFFORT_DEFAULT = "medium";
 const TELEGRAM_RETENTION_SECONDS = 45 * 24 * 60 * 60;
 const TELEGRAM_CLAIM_SECONDS = 10 * 60;
 const DAILY_RUN_RETENTION_SECONDS = 2 * 24 * 60 * 60;
@@ -149,6 +153,7 @@ export function createModelCaller({ client, monthlyBudget, model, env = process.
     const request = {
       model,
       max_tokens: MAX_REPLY_TOKENS,
+      output_config: { effort: effortFromEnv(env, "PITCH_LAB_EFFORT", PITCH_EFFORT_DEFAULT) },
       system: [{ type: "text", text: system }],
       messages: [{ role: "user", content: prompt }],
     };
@@ -221,7 +226,7 @@ export async function runPitchLabDaily({ env = process.env, now = () => new Date
     size: 15,
     randomSlots: 5,
     maxPitches: Math.floor(positive(env.PITCH_LAB_MAX_PITCHES, 15)),
-    maxUsd: positive(env.PITCH_LAB_MAX_USD, 1),
+    maxUsd: positive(env.PITCH_LAB_MAX_USD, 2),
   });
   if (!dryRun) {
     const redis = overrides.redis ?? getRedis();

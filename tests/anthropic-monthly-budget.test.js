@@ -369,8 +369,8 @@ test("explicit HTTP provider rejections release their lease as non-billable", as
 
 test("generator provider exceptions use the monthly failure settlement path", async () => {
   const redis = redisWith([]);
-  const monthly = createAnthropicMonthlyBudget({ env: { ANTHROPIC_MONTHLY_MAX_USD: "1" }, now: () => NOW, redis });
-  const budget = createResearchRunBudget({ env: {}, monthlyBudget: monthly });
+  const monthly = createAnthropicMonthlyBudget({ env: { ANTHROPIC_MONTHLY_MAX_USD: "1", ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" }, now: () => NOW, redis });
+  const budget = createResearchRunBudget({ env: { ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" }, monthlyBudget: monthly });
   const anthropicClient = { messages: { async create() { throw new Error("provider unavailable"); } } };
   await assert.rejects(() => getAIRecommendation({
     ticker: "TEST",
@@ -398,11 +398,11 @@ test("generator provider exceptions use the monthly failure settlement path", as
 
 test("research generator makes no Anthropic call when monthly ceiling is exhausted", async () => {
   const monthly = createAnthropicMonthlyBudget({
-    env: { ANTHROPIC_MONTHLY_MAX_USD: "0.10" },
+    env: { ANTHROPIC_MONTHLY_MAX_USD: "0.10", ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" },
     now: () => NOW,
     redis: redisWith([storedCost(0.1)]),
   });
-  const budget = createResearchRunBudget({ env: {}, monthlyBudget: monthly });
+  const budget = createResearchRunBudget({ env: { ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" }, monthlyBudget: monthly });
   let calls = 0;
   const anthropicClient = { messages: { async create() { calls += 1; throw new Error("must not be called"); } } };
   await assert.rejects(() => getAIRecommendation({
@@ -428,11 +428,11 @@ test("research generator makes no Anthropic call when monthly ceiling is exhaust
 
 test("research evaluator uses the same monthly guard and makes no exhausted call", async () => {
   const monthly = createAnthropicMonthlyBudget({
-    env: { ANTHROPIC_MONTHLY_MAX_USD: "0.10" },
+    env: { ANTHROPIC_MONTHLY_MAX_USD: "0.10", ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" },
     now: () => NOW,
     redis: redisWith([storedCost(0.1)]),
   });
-  const budget = createResearchRunBudget({ env: {}, monthlyBudget: monthly });
+  const budget = createResearchRunBudget({ env: { ANTHROPIC_PRICING_VERSION: "anthropic-global-standard-2026-12-09" }, monthlyBudget: monthly });
   let calls = 0;
   const anthropicClient = { messages: { async create() { calls += 1; throw new Error("must not be called"); } } };
   await assert.rejects(() => evaluateProposal({
