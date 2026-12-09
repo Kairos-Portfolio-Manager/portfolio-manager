@@ -8,7 +8,7 @@ import { peerMetricsRow } from "../lib/mandate-metrics.js";
 import { fetchCompanyFacts } from "../lib/edgar.js";
 import { sendMessage as sendTelegram } from "../lib/telegram.js";
 import { selectPeerCoverageRefreshTargets } from "../lib/peer-coverage.js";
-import { consensusSnapshotRow } from "../lib/consensus-snapshot.js";
+import { consensusSnapshotRows } from "../lib/consensus-snapshot.js";
 import { consensusStoreConfigured, writeConsensusSnapshots } from "../lib/pg/consensus-snapshots.js";
 import { etDateString } from "../lib/market-calendar.js";
 
@@ -148,8 +148,8 @@ export async function runUniverseRefresh({
             if (collectConsensus) {
               try {
                 const trend = await getConsensusTrend(ticker);
-                const row = trend ? consensusSnapshotRow({ ...trend, ticker }, { now }) : null;
-                if (row) consensusRows.push(row);
+                const rows = trend ? consensusSnapshotRows({ ...trend, ticker }, { now }) : [];
+                consensusRows.push(...rows);
               } catch (consensusErr) {
                 consensusFailed++;
                 console.warn(`[Universe] ${ticker} consensus unavailable: ${consensusErr.message}`);

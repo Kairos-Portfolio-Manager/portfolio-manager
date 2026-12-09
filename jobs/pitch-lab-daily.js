@@ -47,7 +47,7 @@ import { generateMandateReview } from "../lib/pitch-lab/mandate-review.js";
 import { writeReviewExport } from "../lib/pitch-lab/review-export-files.js";
 import { DEFAULT_CONSENSUS_PLAN, planConsensusCollection } from "../lib/pitch-lab/consensus-plan.js";
 import { rankedAgentOnePool } from "../lib/pitch-lab/selection.js";
-import { consensusSnapshotRow } from "../lib/consensus-snapshot.js";
+import { consensusSnapshotRows } from "../lib/consensus-snapshot.js";
 import { AGENT_SCORING } from "../config/scoring/mandate-v2.js";
 import { defaultPitchLabDir } from "../lib/pitch-lab/store.js";
 import { openPostgresPitchStore } from "../lib/pg/pitch-lab-store.js";
@@ -569,9 +569,11 @@ export async function runPitchLabConsensusCollect({
     if (index > 0) await sleep(paceMs);
     try {
       const trend = await fetchTrend(ticker);
-      const row = trend ? consensusSnapshotRow({ ...trend, ticker }, { now }) : null;
-      if (row) {
-        batch.push(row);
+      // This quarter, next quarter, this year and next year from the one fetch: the extra
+      // periods build the next-12-month history the mandate's estimate-revision rule needs.
+      const rows = trend ? consensusSnapshotRows({ ...trend, ticker }, { now }) : [];
+      if (rows.length) {
+        batch.push(...rows);
         summary.observed += 1;
       } else summary.unavailable += 1;
     } catch (error) {

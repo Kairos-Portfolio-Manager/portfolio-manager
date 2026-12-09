@@ -1,7 +1,11 @@
 # Plan: real values for Revenue beat and Estimate revisions
 
-**Status:** saved for later. Nothing here is built. Written 2026-11-18 after the first daily
-digests with the consensus collector on. Owner decisions are marked **DECIDE**.
+**Status:** Phase 0 items 1 and 2 (30-day window, same-quarter pairs) **built 2026-12-09** on
+`claude/13f-store` (R1 release note `docs/releases/2026-12-09-13f-store.md`). Item 3 (horizon)
+is still **DECIDE**, but its history now accumulates: every collection stores `0q`, `+1q`,
+`0y`, `+1y`; all readers read `0q` only (`readConsensusHistories({ periods })`). The digest
+now says "no analyst EPS estimates" instead of "no revision signal" for uncovered names.
+Phases 1-3 not started. Written 2026-11-18. Owner decisions are marked **DECIDE**.
 
 These two metrics are worth 22 of Agent One's 100 mandate points (revenue beat 10, estimate
 revisions 12). Both come from consensus history (`consensus_snapshots`, Yahoo `earningsTrend`

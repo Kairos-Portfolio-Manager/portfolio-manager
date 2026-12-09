@@ -5,7 +5,7 @@ import { fetchCompanyFacts } from "../lib/edgar.js";
 import { getPeerCoverageRequests, getPeerMetrics, getUniverseCatalog, setPeerMetrics } from "../lib/redis.js";
 import { peerMetricsRow } from "../lib/mandate-metrics.js";
 import { selectPeerCoverageRefreshTargets } from "../lib/peer-coverage.js";
-import { consensusSnapshotRow } from "../lib/consensus-snapshot.js";
+import { consensusSnapshotRows } from "../lib/consensus-snapshot.js";
 import { consensusStoreConfigured, writeConsensusSnapshots } from "../lib/pg/consensus-snapshots.js";
 
 const DEFAULT_LIMIT = 40;
@@ -86,8 +86,8 @@ export async function runPeerCoverageRefresh({
     if (collectConsensus) {
       try {
         const trend = await getConsensusTrend(ticker);
-        const row = trend ? consensusSnapshotRow({ ...trend, ticker }, { now }) : null;
-        if (row) consensusRows.push(row);
+        const rows = trend ? consensusSnapshotRows({ ...trend, ticker }, { now }) : [];
+        consensusRows.push(...rows);
       } catch (error) {
         consensusFailed++;
         console.warn(`[PeerCoverage] ${ticker} consensus unavailable: ${String(error?.message ?? error).slice(0, 160)}`);

@@ -165,6 +165,15 @@ Gotchas:
   (invariant #4). It consumes sub-scores and may only downgrade.
 - Missing metric ⇒ vendor-lag rescale (excluded from numerator AND denominator), never
   scored zero. Thin peer set (<~7 comps) ⇒ reported for absolute fallback, not guessed.
+- **Not applicable ≠ missing** (2026-12-09, R1). `assembleMandateInputs` returns
+  `notApplicableMetrics` (today only `marginTrend`, when `derived.grossMarginReported === false`:
+  no GrossProfit / cost-of-revenue fact in the 3 years before the newest revenue fact,
+  `lib/edgar-metrics.js grossMarginReported`). `scoreMandateCandidate({ notApplicableMetrics })`
+  drops it from `applicablePoints` and the actionability rule becomes
+  `maxAvailable >= 80% of applicablePoints` (identical to `>= 80` when nothing is N/A). A
+  special-sector metric and a metric that actually scored are never N/A. `lib/mandate-policy.js`
+  deliberately does NOT pass it (live gate stays 80/100, fail-closed). Adding another N/A rule
+  is a scoring change: R1 release + bump `MANDATE_SCORE_VERSION` in `lib/pitch-lab/mandate-score.js`.
 - `extractMetricVector` only reads Yahoo fields already fetched by
   `FUNDAMENTALS_MODULES`; 5 metrics are deliberately `null` pending new modules — add
   them by verifying yahoo-finance2 v3 field shapes first, never by guessing names.
@@ -210,6 +219,12 @@ collection in `jobs/universe-refresh.js` (broad nightly batch) + `jobs/peer-cove
 `tests/consensus-snapshot-store.test.js`, `tests/consensus-wiring.test.js`.
 
 Gotchas:
+- **Periods.** Collectors store `0q`, `+1q`, `0y`, `+1y` per fetch (`consensusSnapshotRows`);
+  `readConsensusHistories` and `assembleConsensusEvidence` read `0q` only. A `0y` row's
+  `periodEndDate` equals the fiscal-Q4 end, so never mix periods in one history.
+- **Revisions are same-quarter pairs** (`sameQuarterChange`, `REVISION_WINDOWS`): 30d = 25-40
+  days, 60d = 50-75, 90d = 80-110, base and newest must share `periodEndDate`. No pair → the
+  window is null; reasons `no_eps_estimates` / `no_same_quarter_pair` / `no_revision_signal`.
 - **Collection is the whole game.** `estimateRevisions` is a change between instants this
   system observed, so it does not exist until history has accumulated: every collection
   pass that is skipped is a permanently missing data point that cannot be backfilled.

@@ -141,11 +141,22 @@ test("unscored estimate revisions say how far the ticker is from the 30-day acti
     withHistory("MANY", [day(0), day(3), day(6), day(9)]), // enough snapshots, not enough days
     withHistory("DONE", [day(0), day(15), day(31)]), // rule met, but the scorer found no signal
   ] });
+  const second = formatPitchLabDailyTelegram({ date: "2026-11-18", pitches: [
+    { ...withHistory("NOEPS", null), mandateInputs: { consensus: { snapshot: null, history: [day(0), day(15), day(31)].map((t) => ({ retrievedAt: t, epsAvg: null, revenueAvg: 5 })) } } },
+    { ...withHistory("ROLL", null), mandateInputs: { consensus: { snapshot: null, history: [
+      { retrievedAt: day(0), epsAvg: 1, periodEndDate: "2026-09-30T00:00:00.000Z" },
+      { retrievedAt: day(15), epsAvg: 1, periodEndDate: "2026-09-30T00:00:00.000Z" },
+      { retrievedAt: day(31), epsAvg: 1.2, periodEndDate: "2026-12-31T00:00:00.000Z", vendorEpsRevisions: { up30: 3, down30: 1 } },
+    ] } } },
+  ] });
   const lineFor = (ticker) => message.split("\n\n").find((block) => block.includes(`. ${ticker} —`)).split("\n").find((line) => line.startsWith("Analyst estimate revisions:"));
   assert.equal(lineFor("NONE"), "Analyst estimate revisions: no consensus history yet, not scored");
   assert.equal(lineFor("TWO"), "Analyst estimate revisions: building history (2 of 3 snapshots, 4 of 30 days), not scored");
   assert.equal(lineFor("MANY"), "Analyst estimate revisions: building history (3 of 3 snapshots, 9 of 30 days), not scored");
   assert.equal(lineFor("DONE"), "Analyst estimate revisions: history complete but no revision signal, not scored");
+  const lineIn = (text, ticker) => text.split("\n\n").find((block) => block.includes(`. ${ticker} —`)).split("\n").find((line) => line.startsWith("Analyst estimate revisions:"));
+  assert.equal(lineIn(second, "NOEPS"), "Analyst estimate revisions: no analyst EPS estimates (little analyst coverage), not scored");
+  assert.equal(lineIn(second, "ROLL"), "Analyst estimate revisions: quarter rolled over recently: no same-quarter estimate ~30 days back yet, not scored");
   // Other unscored metrics keep the plain wording, and the data line counts who is still building.
   assert.match(message, /Gross-margin trend: no data, not scored/);
   assert.match(message, /\nAnalyst estimate revisions: 0 \(2 more building history\)\n/);
@@ -197,4 +208,22 @@ test("proposal notification leads with the required human action", () => {
   assert.match(message, /🚨 Approval needed — BUY NET \$500\.00/);
   assert.match(message, /No order has been placed/);
   assert.match(message, /https:\/\/example\.com\/approvals/);
+});
+
+test("a gross margin the company never reports is called not applicable and leaves the metric count", () => {
+  const pitch = scoredPitch("EOG", 70, {
+    revBeat: metric(null, 10, null),
+    revGrowth: metric(7.5, 15, 0.6),
+    epsTrajectory: metric(9, 18, 0.55),
+    estimateRevisions: metric(null, 12, null),
+    marginTrend: metric(null, 12, null, { missing: false, notApplicable: true }),
+    peerValuation: metric(6, 8, 0.8),
+    balanceSheet: metric(8, 10, 0.85),
+    instOwnershipDir: metric(null, 9, null),
+    thirteenF: metric(null, 6, null),
+  }, { applicablePoints: 88, notApplicableMetrics: ["marginTrend"] });
+  const message = formatPitchLabDailyTelegram({ date: "2026-12-09", pitches: [pitch] });
+  assert.match(message, /Gross-margin trend: not reported by this company, not part of its rating/);
+  assert.match(message, /\(4 of 8 applicable metrics had data\)/);
+  assert.doesNotMatch(message, /Gross-margin trend: no data/);
 });

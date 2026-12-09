@@ -53,7 +53,7 @@ test("now: which change fills the gap, from today's filings", () => {
   assert.equal(reasonNow(switchedTag, "revGrowth", { needsAcceleration: false }), "fixed_by_latest_revenue_tag");
   // Gross margin: cost of revenue fallback (from the previous release) vs no cost line at all.
   assert.equal(reasonNow(tenKSeason, "marginTrend"), "fixed_by_cost_of_revenue_fallback");
-  assert.equal(reasonNow(noCost, "marginTrend"), "still_missing_no_cost_line");
+  assert.equal(reasonNow(noCost, "marginTrend"), "not_applicable_not_reported");
   // Foreign and absent filers.
   assert.equal(reasonNow({ facts: { "ifrs-full": { Revenue: {} } } }, "revGrowth"), "still_missing_ifrs_filer");
   assert.equal(reasonNow(null, "marginTrend"), "still_missing_no_sec_data");
@@ -73,7 +73,7 @@ test("the diagnosis counts each missing metric once per pitch, with tickers per 
   const report = diagnoseMissingData(pitches, new Map([["TAG", switchedTag], ["AIR", noCost]]));
   assert.equal(report.pitches, 4);
   assert.deepEqual(report.metrics.revGrowth, { missing: 1, before: { no_acceleration: { count: 1, tickers: ["TAG"] } }, now: { fixed_by_latest_revenue_tag: { count: 1, tickers: ["TAG"] } } });
-  assert.deepEqual(report.metrics.marginTrend.now, { still_missing_no_cost_line: { count: 1, tickers: ["AIR"] } });
+  assert.deepEqual(report.metrics.marginTrend.now, { not_applicable_not_reported: { count: 1, tickers: ["AIR"] } });
   assert.deepEqual(report.metrics.revBeat, { missing: 1, before: { no_consensus_history: { count: 1, tickers: ["BEAT"] } }, now: { needs_consensus_history: { count: 1, tickers: ["BEAT"] } } });
   // A ticker that was not re-read is reported as such, never guessed.
   assert.deepEqual(diagnoseMissingData([pitch("TAG", { revGrowth: missing() })], new Map()).metrics.revGrowth.now, { not_rechecked: { count: 1, tickers: ["TAG"] } });
@@ -84,4 +84,31 @@ test("the diagnostic is read-only", () => {
   assert.doesNotMatch(script, /append|insert|sendMessage|writeFile|redis|publish/i);
   const lib = readFileSync(new URL("../lib/pitch-lab/missing-data.js", import.meta.url), "utf8");
   assert.deepEqual([...lib.matchAll(/^import .* from ["']([^"']+)["'];?$/gm)].map((m) => m[1]), ["../edgar-facts.js", "../edgar-metrics.js", "../consensus-snapshot.js"]);
+});
+
+test("gross margin: not reported (now not applicable) vs short or gappy (still missing)", () => {
+  // Files cost of revenue, but only for the latest year: no year-ago quarter to compare.
+  const gappy = company({
+    Revenues: [...quarters(2024, [100, 100, 100]), ...quarters(2025, [110, 120, 130])],
+    CostOfRevenue: quarters(2025, [60, 60, 60]),
+  });
+  assert.equal(reasonNow(gappy, "marginTrend"), "still_missing_short_or_gappy");
+  assert.equal(reasonBefore(pitch("A", { marginTrend: missing() }, { derived: { grossMarginTrendYoY: null, grossMarginReported: false } }), "marginTrend"), "no_margin_series_not_reported");
+  assert.equal(reasonBefore(pitch("A", { marginTrend: missing() }, { derived: { grossMarginTrendYoY: null, grossMarginReported: true } }), "marginTrend"), "no_margin_series_short_or_gappy");
+  // A pitch scored with the metric not applicable is not counted as missing at all.
+  const na = pitch("EOG", { marginTrend: { points: null, maxPoints: 12, missing: false, notApplicable: true } });
+  assert.equal(diagnoseMissingData([na], new Map()).metrics.marginTrend.missing, 0);
+});
+
+test("balance sheet is diagnosed too: no operating income vs available today", () => {
+  const withOpInc = company({
+    Revenues: [...quarters(2024, [100, 100, 100, 100]), ...quarters(2025, [110, 120, 130, 160])],
+    OperatingIncomeLoss: [...quarters(2024, [10, 10, 10, 10]), ...quarters(2025, [11, 12, 13, 16])],
+  });
+  assert.equal(reasonNow(withOpInc, "balanceSheet"), "available_now");
+  assert.equal(reasonNow(noCost, "balanceSheet"), "still_missing_no_operating_income");
+  const bs = pitch("BS", { balanceSheet: missing() }, { derived: { isProfitable: null } });
+  assert.equal(reasonBefore(bs, "balanceSheet"), "no_operating_income");
+  assert.deepEqual(tickersToRecheck([bs]), ["BS"]);
+  assert.deepEqual(diagnoseMissingData([bs], new Map([["BS", withOpInc]])).metrics.balanceSheet.now, { available_now: { count: 1, tickers: ["BS"] } });
 });

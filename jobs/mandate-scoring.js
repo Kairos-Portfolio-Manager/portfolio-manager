@@ -153,6 +153,7 @@ export function scoreCohortForAgent(agentId, names, {
       valuationEvidence: inputs.valuationEvidence,
       sector: sectorKey,
       peerSetUsed: { level: resolved.level, key: resolved.key, peerCount: resolved.peerCount },
+      notApplicableMetrics: inputs.notApplicableMetrics ?? [],
     });
     scores.push({
       ticker: candidate.ticker,
@@ -161,6 +162,8 @@ export function scoreCohortForAgent(agentId, names, {
       uncappedTotal: result.uncappedTotal,
       rawPoints: result.rawPoints,
       maxAvailable: result.maxAvailable,
+      applicablePoints: result.applicablePoints,
+      notApplicableMetrics: result.notApplicableMetrics,
       complete: result.complete,
       actionable: result.actionable,
       scoringBasis: result.scoringBasis,

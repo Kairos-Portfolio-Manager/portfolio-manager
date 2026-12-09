@@ -78,6 +78,7 @@ test("history reads are bounded and never reach past the observation instant", a
   assert.deepEqual(params[0], ["AAPL"]);
   assert.equal(params[1], "2026-08-14T00:00:00.000Z", "upper bound is the decision instant");
   assert.ok(Date.parse(params[2]) < Date.parse(params[1]), "reads are bounded below");
+  assert.deepEqual(params[3], ["0q"], "this-quarter rows only unless other periods are asked for");
 
   const history = histories.get("AAPL");
   assert.equal(history.length, 2);
