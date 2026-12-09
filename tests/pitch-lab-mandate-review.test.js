@@ -12,9 +12,15 @@ import { formatMandateReviewTelegram } from "../lib/pitch-lab/telegram.js";
 
 const agentScoring = AGENT_SCORING["agent-1"];
 
-function makeReport(overrides = {}) {
-  const { pitches, outcomes } = generateDemoData({ now: new Date("2026-10-01T00:00:00Z") });
-  return analyzePitchLab({ pitches, outcomes, now: new Date("2026-10-01T00:00:00Z"), ...overrides });
+// The demo report is the same for every test and takes ~20 s to build on a laptop (minutes on
+// the Jetson), so build it once and hand each test its own copy.
+let cachedReport = null;
+function makeReport() {
+  if (!cachedReport) {
+    const { pitches, outcomes } = generateDemoData({ now: new Date("2026-10-01T00:00:00Z") });
+    cachedReport = analyzePitchLab({ pitches, outcomes, now: new Date("2026-10-01T00:00:00Z") });
+  }
+  return structuredClone(cachedReport);
 }
 
 // ─── Schema ──────────────────────────────────────────────────────────────────

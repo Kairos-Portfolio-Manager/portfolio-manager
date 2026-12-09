@@ -12,9 +12,15 @@ const NOW = new Date("2026-10-03T15:00:00Z");
 const METRIC_ID = Object.values(agentScoring.categories).flatMap((cat) => Object.keys(cat.metrics))[0];
 const HIGHER_IS_BETTER = Object.values(agentScoring.categories).flatMap((cat) => Object.entries(cat.metrics)).find(([id]) => id === METRIC_ID)[1].higherIsBetter ?? true;
 
+// Built once (it takes ~20 s on a laptop, minutes on the Jetson); each test gets its own copy,
+// so withMetricBlocks can edit it freely.
+let cachedReport = null;
 function makeReport() {
-  const { pitches, outcomes } = generateDemoData({ now: new Date("2026-10-01T00:00:00Z") });
-  return analyzePitchLab({ pitches, outcomes, now: new Date("2026-10-01T00:00:00Z") });
+  if (!cachedReport) {
+    const { pitches, outcomes } = generateDemoData({ now: new Date("2026-10-01T00:00:00Z") });
+    cachedReport = analyzePitchLab({ pitches, outcomes, now: new Date("2026-10-01T00:00:00Z") });
+  }
+  return structuredClone(cachedReport);
 }
 
 /** Give METRIC_ID exactly the supplied per-horizon blocks (by index); other horizons carry no block for it. */
