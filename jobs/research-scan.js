@@ -2103,7 +2103,23 @@ async function runResearchScanUnlocked({ agentIds = DEFAULT_AGENT_IDS, source = 
   }
 }
 
-export async function runResearchScan(options) {
+/**
+ * Research scans (quant score -> Opus generator -> evaluator -> proposals) are
+ * PAUSED unless RESEARCH_SCAN_ENABLED=true. PM is waiting for a real mandate, so
+ * the default must be "spend nothing"; resuming is an explicit, reviewed env
+ * change on the machine that runs it. Covers the scheduler, POST /scan and the
+ * CLI. It does not cover the dashboard Lab single-ticker path
+ * (researchTickerForAgent), which only runs on an explicit human request.
+ */
+export function researchScanEnabled(env = process.env) {
+  return String(env.RESEARCH_SCAN_ENABLED ?? "").trim().toLowerCase() === "true";
+}
+
+export async function runResearchScan(options, { env = process.env } = {}) {
+  if (!researchScanEnabled(env)) {
+    console.log("[Research] scan paused (RESEARCH_SCAN_ENABLED is not true) — no model calls, no proposals.");
+    return { status: "paused", outcome: "skipped_not_due", outcomeReason: "research_paused" };
+  }
   return withWorkflowLock("research", () => runResearchScanUnlocked(options), { ttlSeconds: 45 * 60 });
 }
 
