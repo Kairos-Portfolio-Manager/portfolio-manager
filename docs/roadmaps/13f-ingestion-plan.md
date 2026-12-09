@@ -1,9 +1,11 @@
 # Plan: 13F ingestion (institutional ownership + 13F accumulation)
 
-**Status:** Phases 1-2 built as code plus a **dry run** (2026-11-18, branch `claude/13f-ingest`):
-`lib/zip-stream.js`, `lib/thirteen-f-stream.js`, `lib/cusip-map.js` (reversed), and
-`node jobs/thirteen-f-ingest.js dry-run`, which also performs Phase 0. Nothing is stored,
-scheduled or scored yet. Phases 3-5 wait for the dry-run report from the Jetson.
+**Status:** Phases 1-3 built. 2026-11-18: streaming reader, reversed CUSIP map, dry run.
+2026-12-09 (`claude/13f-store`, release note `docs/releases/2026-12-09-13f-store.md`): the dry
+run's READY / NOT_READY verdict, migration `0012_thirteen_f.sql`, and
+`jobs/thirteen-f-backfill.js` (backfill / refresh / status / preview), which stores holdings and
+the map but scores nothing. Next: Phase 4 wiring (scorer, Pitch Lab, peers) as a declared research
+release once the Jetson backfill and preview look right; then the weekly `refresh` schedule.
 Decided by Sam C: free OpenFIGI key (`OPENFIGI_API_KEY`), weekly refresh, backfill 3 report
 periods.
 Everything here uses free, public sources.

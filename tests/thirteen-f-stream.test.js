@@ -247,6 +247,9 @@ test("the dry run checks a real-shaped data set end to end and writes nothing", 
   assert.deepEqual({ cusip: aapl.cusip, sources: aapl.mappedBy, shares: aapl.institutionalShares, pct: aapl.ownershipPct }, { cusip: "037833100", sources: ["openfigi", "sec_ftd"], shares: 9_000_000_000, pct: 60 });
   assert.equal(report.samples.find((s) => s.ticker === "LUV").ownershipPct, 66.7);
   assert.deepEqual(report.problems, ["sample tickers not mapped: NOPE"]);
+  // Three holdings are nowhere near a real quarter: the verdict must say NOT_READY, and why.
+  assert.equal(report.verdict.verdict, "NOT_READY");
+  assert.match(report.verdict.reason, /holdings_parsed/);
   assert.ok(report.cost.seconds >= 0 && report.cost.peakMemoryMb > 0);
   assert.equal(readdirSync(tmpdir()).filter((n) => n.startsWith("pm-13f-dryrun-")).length, before, "the temporary download is deleted");
   assert.ok(!served.some((url) => /redis|postgres|telegram/i.test(url)));
@@ -258,6 +261,7 @@ test("the dry run checks a real-shaped data set end to end and writes nothing", 
     fetchImpl: async (url, init) => (url.endsWith("01mar2026-31may2026_form13f.zip") ? { ok: true, arrayBuffer: async () => broken } : fetchImpl(url, init)),
   });
   assert.equal(failed.status, "failed");
+  assert.equal(failed.verdict.verdict, "NOT_READY");
   assert.match(failed.error, /SUBMISSION: missing required column\(s\) PERIODOFREPORT, FILING_DATE, SUBMISSIONTYPE/);
 }));
 

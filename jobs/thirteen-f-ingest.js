@@ -1,5 +1,6 @@
 /**
- * 13F ingestion — DRY RUN ONLY in this release.
+ * 13F ingestion — DRY RUN (writes nothing). Ends with a READY / NOT_READY verdict; storing is
+ * jobs/thirteen-f-backfill.js, to be run only after READY.
  *
  *   node jobs/thirteen-f-ingest.js dry-run [--file=<data-set zip name>] [--top=300] [--keep]
  *
@@ -30,6 +31,7 @@ import { CONCEPTS, instantSeries } from "../lib/edgar-facts.js";
 import { mergeFtdMaps, parseFailsToDeliver, reconcileCusipMap, resolveTickersForCusips } from "../lib/cusip-map.js";
 import { REQUIRED_COLUMNS, aggregateInfotable, headerIndex, includedAccessions, listDataSetFiles, parseSmallTsv } from "../lib/thirteen-f-stream.js";
 import { findZipEntry, listZipEntries, readZipEntryText, zipEntryLines } from "../lib/zip-stream.js";
+import { dryRunVerdict } from "../lib/thirteen-f-ingest-core.js";
 
 export const THIRTEEN_F_PAGE = "https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets";
 export const FTD_PAGE = "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data";
@@ -46,7 +48,7 @@ export function listFtdFiles(html, baseUrl = "https://www.sec.gov") {
   return [...seen.values()].sort((a, b) => b.sortKey.localeCompare(a.sortKey));
 }
 
-async function download(url, file, { fetchImpl, userAgent }) {
+export async function download(url, file, { fetchImpl, userAgent }) {
   const response = await fetchImpl(url, { headers: { "User-Agent": userAgent } });
   if (!response.ok) throw new Error(`GET ${url} → HTTP ${response.status}`);
   if (response.body && typeof response.body.getReader === "function") {
@@ -58,7 +60,7 @@ async function download(url, file, { fetchImpl, userAgent }) {
   return (await stat(file)).size;
 }
 
-async function fetchText(url, { fetchImpl, userAgent }) {
+export async function fetchText(url, { fetchImpl, userAgent }) {
   const response = await fetchImpl(url, { headers: { "User-Agent": userAgent } });
   if (!response.ok) throw new Error(`GET ${url} → HTTP ${response.status}`);
   return response.text();
@@ -210,6 +212,8 @@ export async function runThirteenFDryRun({
     if (keep) report.keptFiles = dir;
     else await rm(dir, { recursive: true, force: true });
   }
+  // Go / no-go for storing (jobs/thirteen-f-backfill.js): READY only when every blocking check passes.
+  report.verdict = dryRunVerdict(report);
   log.log?.(`[13F] dry run ${report.status}${report.error ? `: ${report.error}` : ""} — ${report.cost.seconds}s, peak ${report.cost.peakMemoryMb} MB, nothing written`);
   return report;
 }
@@ -225,5 +229,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   }
   const report = await runThirteenFDryRun({ file: flag("file") ?? null, top: Number(flag("top")) || 300, keep: args.includes("--keep") });
   console.log(JSON.stringify(report, null, 2));
+  // The last lines a person reads: the verdict and each check.
+  console.error(`\n13F DRY RUN VERDICT: ${report.verdict.verdict}${report.verdict.reason ? ` — ${report.verdict.reason}` : ""}`);
+  for (const check of report.verdict.checks) console.error(`  ${check.pass ? "PASS" : check.blocking ? "FAIL" : "WARN"}  ${check.name}: ${check.detail}`);
   if (report.status === "failed") process.exitCode = 1;
 }
